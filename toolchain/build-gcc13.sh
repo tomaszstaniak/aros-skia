@@ -44,6 +44,7 @@ if ! git -C "$WORK/AROS" diff --quiet; then
   echo "build-gcc13: AROS tree already patched"
 else
   git -C "$WORK/AROS" apply "$HERE/patches/0001-gcc-13.4.0-aros-libgcc-reg-size-table.patch"
+  git -C "$WORK/AROS" apply "$HERE/patches/0003-gcc-13.4.0-aros-abiv11-target-config.patch"
 fi
 
 mkdir -p "$WORK/build" "$WORK/portssources"

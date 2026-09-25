@@ -1,0 +1,150 @@
+Make the x86_64 target configuration of tools/crosstools/gnu/gcc-13.4.0-aros.diff
+(deadwood2/AROS e33ca77d) match the ABIv11 GCC 10.5.0 compiler.
+
+The 13.4 diff carries the mainline AROS target files. Against ABIv11 they
+differ in ways that change the ABI or break linking:
+
+  wchar_t            "char", 8 bits      -> "int", 32 bits (as GCC 10.5 ABIv11)
+  red zone           used                -> -mno-red-zone by default; AROS needs
+                                            the stack pointer valid at all times
+  r12                allocatable         -> fixed: the ABIv11 library base register
+  LIB_SPEC           -lposixc -lstdcio   -> the ABIv11 C libraries (-lcrt,
+                     -lstdc -loop           -lcrtprog, -lstdlib, -lm), plus
+                                            -lpthread inside the link group
+  STARTFILE_SPEC     no static-cxx-*     -> as GCC 10.5
+  CPP_SPEC           mainline options    -> as GCC 10.5
+  aros.opt           adds noclibs, keeps the 13.4 driver options
+
+The link group structure of the 13.4 diff (LINK_GCC_C_SEQUENCE_SPEC,
+LIBSTDCXX_CIRCULAR) is kept. Apply after patch 0001.
+
+diff --git a/tools/crosstools/gnu/gcc-13.4.0-aros.diff b/tools/crosstools/gnu/gcc-13.4.0-aros.diff
+index 5f5577e8..a4c7293a 100644
+--- a/tools/crosstools/gnu/gcc-13.4.0-aros.diff
++++ b/tools/crosstools/gnu/gcc-13.4.0-aros.diff
+@@ -483,10 +483,10 @@ diff -ruN gcc-13.4.0/gcc/config/aros.h gcc-13.4.0.aros/gcc/config/aros.h
+ +#define SIZE_TYPE "long unsigned int"
+ +
+ +#undef WCHAR_TYPE
+-+#define WCHAR_TYPE "char"
+++#define WCHAR_TYPE "int"
+ +
+ +#undef WCHAR_TYPE_SIZE
+-+#define WCHAR_TYPE_SIZE 8
+++#define WCHAR_TYPE_SIZE 32
+ +
+ +#undef PTRDIFF_TYPE
+ +#define PTRDIFF_TYPE "long int"
+@@ -518,7 +518,7 @@ diff -ruN gcc-13.4.0/gcc/config/aros.h gcc-13.4.0.aros/gcc/config/aros.h
+ +
+ +#undef	STARTFILE_SPEC
+ +#define STARTFILE_SPEC \
+-+  "startup%O%s %{detach:detach%O%s} %{nix:nixmain%O%s}"
+++  "startup%O%s %{detach:detach%O%s} %{nix:nixmain%O%s} %{static-libstdc++:static-cxx-ops%O%s static-cxx-personality%O%s static-cxx-cxa-pure-virtual%O%s}"
+ +
+ +/* Provide a ENDFILE_SPEC appropriate for AROS. */
+ +
+@@ -540,7 +540,7 @@ diff -ruN gcc-13.4.0/gcc/config/aros.h gcc-13.4.0.aros/gcc/config/aros.h
+ +}
+ +
+ +#undef CPP_SPEC
+-+#define CPP_SPEC "%(cpp_cpu) %{fPIC:-D__PIC__ -D__pic__} %{fpic:-D__PIC__ -D__pic__} %{posix:-D_POSIX_SOURCE} %{pthread:-D_REENTRANT} %{nix:-D__NIX__}  %{!nostdinc:%{!nostdc:%{!noposixc|noposixinc:-idirafter %R/include/aros/posixc} -idirafter %R/include/aros/stdc}}"
+++#define CPP_SPEC "%(cpp_cpu) %{fPIC:-D__PIC__ -D__pic__} %{fpic:-D__PIC__ -D__pic__} %{posix:-D_POSIX_SOURCE} %{pthread:-D_REENTRANT} %{nix:-D__NIX__}  %{!nostdinc: -idirafter %R/include/aros/posixc -idirafter %R/include/aros/stdc}"
+ +
+ +/* This is for -profile to use -lc_p instead of -lc.  */
+ +#ifndef CC1_SPEC
+@@ -553,7 +553,7 @@ diff -ruN gcc-13.4.0/gcc/config/aros.h gcc-13.4.0.aros/gcc/config/aros.h
+ +
+ +#undef	LIB_SPEC
+ +#define LIB_SPEC \
+-+  "-lmui -larossupport -lamiga %{!nostartfiles:%{!static:%{!nostdc:%{!noposixc:%{!deferposixc:-lposixc}} -lstdcio %{!noposixc:%{deferposixc:-lposixc}} -lstdc}}%{static:%{!nostdc:-lstdc.static}}} -lcodesets -lkeymap -lexpansion -lcommodities -ldiskfont -lasl -lmuimaster -ldatatypes -lcybergraphics -lworkbench -licon -lintuition -lgadtools -llayers -laros -lpartition -liffparse -lgraphics -llocale -ldos -lutility -loop %{!nosysbase:-lexec} -lautoinit -llibinit %{nostartfiles:%{!static:%{!noposixc:-lposixc} -lstdcio %{!nostdc:-lstdc}}%{static:%{!nostdc:-lstdc.static}}} --end-group"
+++  "-lmui -larossupport -lamiga %{!noclibs: -lm -lstdlib %{!nostartfiles: -lcrtprog} -lcrt} -lcodesets -lkeymap -lexpansion -lcommodities -ldiskfont -lasl -lmuimaster -ldatatypes -lcybergraphics -lworkbench -licon -lintuition -lgadtools -llayers -laros -lpartition -liffparse -lgraphics -llocale -ldos -lutility %{!nosysbase:-lexec} -lautoinit -llibinit -lpthread --end-group"
+ +
+ +#undef	LIBSTDCXX_STATIC
+ +#define LIBSTDCXX_STATIC "supc++"
+@@ -583,7 +583,7 @@ diff -ruN gcc-13.4.0/gcc/config/aros.h gcc-13.4.0.aros/gcc/config/aros.h
+ diff -ruN gcc-13.4.0/gcc/config/aros.opt gcc-13.4.0.aros/gcc/config/aros.opt
+ --- gcc-13.4.0/gcc/config/aros.opt	1970-01-01 00:00:00.000000000 +0000
+ +++ gcc-13.4.0.aros/gcc/config/aros.opt	2020-12-27 16:58:14.310000000 +0000
+-@@ -0,0 +1,41 @@
++@@ -0,0 +1,44 @@
+ +; Processor-independent options for AROS.
+ +
+ +; Copyright (C) 2015 Free Software Foundation, Inc.
+@@ -607,6 +607,9 @@ diff -ruN gcc-13.4.0/gcc/config/aros.opt gcc-13.4.0.aros/gcc/config/aros.opt
+ +posix
+ +Driver
+ +
+++noclibs
+++Driver
+++
+ +noposixc
+ +Driver
+ +
+@@ -688,7 +691,7 @@ diff -ruN gcc-13.4.0/gcc/config/aros-stdint.h gcc-13.4.0.aros/gcc/config/aros-st
+ diff -ruN gcc-13.4.0/gcc/config/i386/aros64.h gcc-13.4.0.aros/gcc/config/i386/aros64.h
+ --- gcc-13.4.0/gcc/config/i386/aros64.h	1970-01-01 00:00:00.000000000 +0000
+ +++ gcc-13.4.0.aros/gcc/config/i386/aros64.h	2020-12-27 16:58:14.310000000 +0000
+-@@ -0,0 +1,34 @@
++@@ -0,0 +1,65 @@
+ +/* Definitions for AMD x86_64 running AROS systems with ELF64 format.
+ +   Copyright (C) 1994, 1995, 1996, 1997, 1998, 1999, 2001, 2002
+ +   Free Software Foundation, Inc.
+@@ -723,10 +726,41 @@ diff -ruN gcc-13.4.0/gcc/config/i386/aros64.h gcc-13.4.0.aros/gcc/config/i386/ar
+ +#define LINK_SPEC "%{!m32:-m elf_x86_64} %{m32:-m elf_i386} -L %R/lib" 
+ +
+ +/* FIXME: AROS doesn't support dw2 unwinding yet.  */
+++
+++/* Use the UNIX defaults, and add mno-red-zone.
+++   In AROS, the stack pointer must be reliable at all times. */
+++
+++#undef TARGET_SUBTARGET_DEFAULT
+++#define TARGET_SUBTARGET_DEFAULT \
+++	(MASK_80387 | MASK_IEEE_FP | MASK_FLOAT_RETURNS | MASK_NO_RED_ZONE)
+++
+++/* r12 is reserved for library base pointer */
+++
+++#undef FIXED_REGISTERS
+++#define FIXED_REGISTERS						\
+++/*ax,dx,cx,bx,si,di,bp,sp,st,st1,st2,st3,st4,st5,st6,st7*/	\
+++{  0, 0, 0, 0, 0, 0, 0, 1, 0,  0,  0,  0,  0,  0,  0,  0,	\
+++/*arg,flags,fpsr,frame*/					\
+++    1,    1,   1,    1,						\
+++/*xmm0,xmm1,xmm2,xmm3,xmm4,xmm5,xmm6,xmm7*/			\
+++     0,   0,   0,   0,   0,   0,   0,   0,			\
+++/* mm0, mm1, mm2, mm3, mm4, mm5, mm6, mm7*/			\
+++     0,   0,   0,   0,   0,   0,   0,   0,			\
+++/*  r8,  r9, r10, r11, r12, r13, r14, r15*/			\
+++     0,   0,   0,   0,   1,   0,   0,   0,			\
+++/*xmm8,xmm9,xmm10,xmm11,xmm12,xmm13,xmm14,xmm15*/		\
+++     0,   0,    0,    0,    0,    0,    0,    0,		\
+++/*xmm16,xmm17,xmm18,xmm19,xmm20,xmm21,xmm22,xmm23*/		\
+++     0,   0,    0,    0,    0,    0,    0,    0,		\
+++/*xmm24,xmm25,xmm26,xmm27,xmm28,xmm29,xmm30,xmm31*/		\
+++     0,   0,    0,    0,    0,    0,    0,    0,		\
+++/*  k0,  k1, k2, k3, k4, k5, k6, k7*/				\
+++     0,  0,   0,  0,  0,  0,  0,  0 }
+++
+ diff -ruN gcc-13.4.0/gcc/config/i386/aros.h gcc-13.4.0.aros/gcc/config/i386/aros.h
+ --- gcc-13.4.0/gcc/config/i386/aros.h	1970-01-01 00:00:00.000000000 +0000
+ +++ gcc-13.4.0.aros/gcc/config/i386/aros.h	2020-12-27 16:58:14.310000000 +0000
+-@@ -0,0 +1,25 @@
++@@ -0,0 +1,33 @@
+ +/* Definitions for Intel 386 running AROS systems with ELF format.
+ +   Copyright (C) 1994, 1995, 1996, 1997, 1998, 1999, 2001, 2002
+ +   Free Software Foundation, Inc.
+@@ -752,6 +786,14 @@ diff -ruN gcc-13.4.0/gcc/config/i386/aros.h gcc-13.4.0.aros/gcc/config/i386/aros
+ +
+ +#undef	LINK_SPEC
+ +#define LINK_SPEC "-m elf_i386 -L%R/lib"
+++
+++/* Use the UNIX defaults, and add mno-red-zone.
+++   In AROS, the stack pointer must be reliable at all times. */
+++
+++#undef TARGET_SUBTARGET_DEFAULT
+++#define TARGET_SUBTARGET_DEFAULT \
+++	(MASK_80387 | MASK_IEEE_FP | MASK_FLOAT_RETURNS | MASK_NO_RED_ZONE)
+++
+ diff -ruN gcc-13.4.0/gcc/config/m68k/m68k.cc gcc-13.4.0.aros/gcc/config/m68k/m68k.cc
+ --- gcc-13.4.0/gcc/config/m68k/m68k.cc	2025-06-05 16:02:58.000000000 +0000
+ +++ gcc-13.4.0.aros/gcc/config/m68k/m68k.cc	2020-12-27 16:58:14.310000000 +0000
