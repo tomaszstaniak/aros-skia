@@ -61,7 +61,7 @@ deps_die() { echo "deps: $*" >&2; exit 1; }
 deps_load_recipe() {
   local name="$1" file="$DEPS_RECIPES/$1/recipe.env"
   [ -f "$file" ] || deps_die "no recipe $file"
-  unset RECIPE_NAME RECIPE_VERSION RECIPE_URL RECIPE_SHA256 RECIPE_ARCHIVE RECIPE_SRCDIR RECIPE_LICENSE_FILES
+  unset RECIPE_NAME RECIPE_VERSION RECIPE_URL RECIPE_SHA256 RECIPE_ARCHIVE RECIPE_SRCDIR RECIPE_LICENSE_FILES RECIPE_CFLAGS
   RECIPE_CMAKE_ARGS=()
   # shellcheck disable=SC1090
   source "$file"

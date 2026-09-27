@@ -57,6 +57,8 @@ build_one() {
   mkdir -p "$RECIPE_BUILD" "$DEPS_PREFIX"
 
   echo "build: $RECIPE_NAME $RECIPE_VERSION -> $DEPS_PREFIX ($("$AROS_CC" -dumpversion))"
+  # Extra compiler flags of this recipe, added to the toolchain file's own.
+  export DEPS_RECIPE_CFLAGS="${RECIPE_CFLAGS:-}"
   cmake -S "$RECIPE_WORK" -B "$RECIPE_BUILD" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$DEPS_TOOLCHAIN_FILE" \
     -DCMAKE_BUILD_TYPE=Release \
